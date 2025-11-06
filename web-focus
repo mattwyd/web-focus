@@ -1,0 +1,89 @@
+// ==UserScript==
+// @name         Instagram Focus Mode (strict)
+// @namespace    http://tampermonkey.net/
+// @version      1.1
+// @description  Block IG home/explore/reels, allow DMs, search, profile
+// @match        https://www.instagram.com/*
+// @run-at       document-start
+// @grant        none
+// ==/UserScript==
+
+(function() {
+    'use strict';
+
+    // normalize path (strip query/hash)
+    function getPath() {
+        return location.pathname;
+    }
+
+    // pages we don't want
+    const blockedPaths = new Set([
+        '/',               // home feed
+        '/explore/',
+        '/reels/',
+    ]);
+
+    // pages we always allow
+    const allowedPrefixes = [
+        '/direct',         // DMs
+        '/accounts',       // settings
+        '/p/',             // posts
+        '/stories',        // stories
+        '/challenge',      // login/security
+        '/search',         // search
+        '/tags/',          // tags
+    ];
+
+    function isBlocked(pathname) {
+        // exact match first
+        if (blockedPaths.has(pathname)) return true;
+        // IG sometimes drops trailing slash: handle "/explore"
+        if (blockedPaths.has(pathname + '/')) return true;
+        return false;
+    }
+
+    function isExplicitlyAllowed(pathname) {
+        for (const p of allowedPrefixes) {
+            if (pathname.startsWith(p)) return true;
+        }
+        return false;
+    }
+
+    function redirectToDMs() {
+        const target = '/direct/inbox/';
+        if (location.pathname !== target) {
+            history.replaceState(null, '', target);
+            location.href = target;
+        }
+    }
+
+    function handleRoute() {
+        const path = getPath();
+
+        // if it's in blocked list -> redirect, no exceptions
+        if (isBlocked(path)) {
+            redirectToDMs();
+            return;
+        }
+
+        // if it's not explicitly allowed, we let it through:
+        // - profiles: /username/
+        // - individual posts shared via /reel/... (sometimes)
+        // - anything else IG adds later
+    }
+
+    // run immediately
+    handleRoute();
+
+    // hook SPA navigation
+    const pushState = history.pushState;
+    history.pushState = function() {
+        pushState.apply(this, arguments);
+        handleRoute();
+    };
+    window.addEventListener('popstate', handleRoute);
+
+    // sometimes IG re-paints without changing URL; run a bit later too
+    document.addEventListener('DOMContentLoaded', handleRoute);
+})();
+
